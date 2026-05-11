@@ -6,6 +6,50 @@ import os
 from PIL import Image, ImageDraw
 
 
+def create_default_icon(output_path: str) -> bool:
+    """
+    Create a default Android icon (green robot on dark background).
+    
+    Args:
+        output_path: Path where the PNG will be saved
+        
+    Returns:
+        True if successful
+    """
+    # Create 512x512 image with dark background
+    size = 512
+    img = Image.new('RGBA', (size, size), (30, 30, 30, 255))
+    draw = ImageDraw.Draw(img)
+    
+    # Draw a simple circle in the center (teal color like Android)
+    margin = 80
+    draw.ellipse(
+        [margin, margin, size - margin, size - margin],
+        fill=(3, 218, 198, 255)  # Teal #03DAC6
+    )
+    
+    # Draw a simple "A" letter in white
+    center = size // 2
+    font_size = 200
+    
+    # Simple triangle shape for "A"
+    top = (center, margin + 60)
+    bottom_left = (center - 80, size - margin - 40)
+    bottom_right = (center + 80, size - margin - 40)
+    draw.polygon([top, bottom_left, bottom_right], fill=(255, 255, 255, 255))
+    
+    # Horizontal bar of "A"
+    bar_y = size // 2 + 20
+    bar_height = 25
+    bar_left = center - 50
+    bar_right = center + 50
+    draw.rectangle([bar_left, bar_y, bar_right, bar_y + bar_height], fill=(255, 255, 255, 255))
+    
+    # Save the icon
+    img.save(output_path, 'PNG')
+    return True
+
+
 def crop_to_square(image: Image.Image) -> Image.Image:
     """Crop image to square using center crop."""
     width, height = image.size
