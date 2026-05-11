@@ -177,10 +177,7 @@ def build_android_project(
     Returns:
         Tuple of (success: bool, result_path: str or error_message: str)
     """
-    # Clean previous build
-    clean_project_directory(project_dir)
-    
-    # Note: Project directory should already be created by the main app
+    # Note: Project directory is already created by create_android_project in main.py
     # This function just runs the build
     
     # Run Gradle build
