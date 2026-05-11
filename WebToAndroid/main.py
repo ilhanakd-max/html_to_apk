@@ -199,13 +199,18 @@ class WebToAndroidApp(QMainWindow):
         # Central widget
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
-        layout = QVBoxLayout(central_widget)
-        layout.setSpacing(15)
-        layout.setContentsMargins(20, 20, 20, 20)
+        main_layout = QVBoxLayout(central_widget)
+        main_layout.setSpacing(15)
+        main_layout.setContentsMargins(20, 20, 20, 20)
+        
+        # Create a form layout for input fields
+        form_widget = QWidget()
+        self.form_layout = QFormLayout(form_widget)
+        self.form_layout.setSpacing(10)
+        main_layout.addWidget(form_widget)
         
         # Website URL
         url_group = self.create_input_row(
-            layout,
             "Web Sitesi URL (Opsiyonel)",
             "Örn: https://www.google.com  (Doluysa yerel HTML atlanır)",
             "url_line"
@@ -214,7 +219,6 @@ class WebToAndroidApp(QMainWindow):
         
         # HTML File
         html_group = self.create_file_input_row(
-            layout,
             "Ana HTML Dosyasını Seç (Tüm klasör kopyalanacaktır)",
             "Giriş sayfasını (index.html) seçin...",
             "html_line",
@@ -226,7 +230,6 @@ class WebToAndroidApp(QMainWindow):
         
         # App Name
         name_group = self.create_input_row(
-            layout,
             "Uygulama Adı",
             "Örnek Uygulama",
             "name_line"
@@ -235,7 +238,6 @@ class WebToAndroidApp(QMainWindow):
         
         # App Version
         version_group = self.create_input_row(
-            layout,
             "Uygulama Versiyonu",
             "Örnek: 1.0 (Boş bırakılırsa 1.0 olur)",
             "version_line"
@@ -250,11 +252,10 @@ class WebToAndroidApp(QMainWindow):
             "Yatay (Landscape)",
             "Otomatik (Sensor)"
         ])
-        layout.addRow(orient_label, self.orientation_combo)
+        self.form_layout.addRow(orient_label, self.orientation_combo)
         
         # PNG Icon
         icon_group = self.create_file_input_row(
-            layout,
             "PNG İkon Seç",
             "Uygulama ikonunu (.png) seçin...",
             "icon_line",
@@ -274,11 +275,10 @@ class WebToAndroidApp(QMainWindow):
         preview_layout.addWidget(preview_label)
         preview_layout.addWidget(self.icon_preview)
         preview_layout.addStretch()
-        layout.addLayout(preview_layout)
+        main_layout.addLayout(preview_layout)
         
         # Output Folder
         output_group = self.create_file_input_row(
-            layout,
             "Çıktı Klasörü",
             "APK'nın kaydedileceği klasörü seçin...",
             "output_line",
@@ -301,7 +301,7 @@ class WebToAndroidApp(QMainWindow):
         
         button_layout.addWidget(self.start_button)
         button_layout.addWidget(self.open_folder_button)
-        layout.addLayout(button_layout)
+        main_layout.addLayout(button_layout)
         
         # Progress section
         progress_group = QGroupBox("Derleme Durumu")
@@ -319,22 +319,22 @@ class WebToAndroidApp(QMainWindow):
         self.log_console.setMaximumHeight(200)
         progress_layout.addWidget(self.log_console)
         
-        layout.addWidget(progress_group)
+        main_layout.addWidget(progress_group)
         
         # Log label
         log_label = QLabel("İşlem Günlüğü")
-        layout.addWidget(log_label)
+        main_layout.addWidget(log_label)
     
-    def create_input_row(self, layout, label_text, placeholder, object_name):
+    def create_input_row(self, label_text, placeholder, object_name):
         """Create a form row with a label and line edit."""
         label = QLabel(label_text)
         line_edit = QLineEdit()
         line_edit.setPlaceholderText(placeholder)
         line_edit.setObjectName(object_name)
-        layout.addRow(label, line_edit)
+        self.form_layout.addRow(label, line_edit)
         return line_edit
     
-    def create_file_input_row(self, layout, label_text, placeholder, line_object_name, button_object_name):
+    def create_file_input_row(self, label_text, placeholder, line_object_name, button_object_name):
         """Create a form row with label, line edit, and browse button."""
         container = QWidget()
         row_layout = QHBoxLayout(container)
@@ -352,7 +352,7 @@ class WebToAndroidApp(QMainWindow):
         row_layout.addWidget(browse_button)
         
         label = QLabel(label_text)
-        layout.addRow(label, container)
+        self.form_layout.addRow(label, container)
         
         return line_edit, browse_button
     
