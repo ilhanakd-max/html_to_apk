@@ -11,6 +11,7 @@ import re
 import shutil
 import threading
 from pathlib import Path
+from datetime import datetime
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -28,7 +29,7 @@ from templates import (
     GRADLE_PROPERTIES
 )
 from html_processor import process_html
-from icon_utils import generate_launcher_icons
+from icon_utils import generate_launcher_icons, create_default_icon
 from gradle_manager import ensure_gradle, get_gradle_executable
 from builder import build_android_project
 
@@ -43,9 +44,15 @@ class BuildWorker(QThread):
         super().__init__()
         self.config = config
     
+    def log_message(self, msg: str):
+        """Send log message with timestamp."""
+        timestamp = datetime.now().strftime('%H:%M:%S')
+        self.log.emit(f"[{timestamp}] {msg}")
+    
     def run(self):
         try:
             self.progress.emit(5, "Proje yapısı oluşturuluyor...")
+            self.log_message("Android proje dizini oluşturuluyor...")
             
             # Create Android project
             success, message = self.create_android_project()
@@ -53,18 +60,25 @@ class BuildWorker(QThread):
                 self.finished.emit(False, message)
                 return
             
+            self.log_message("Proje dosyaları yazıldı.")
             self.progress.emit(20, "Gradle hazırlanıyor...")
+            self.log_message("Gradle kurulumu kontrol ediliyor...")
             
             # Ensure Gradle is available
             success, gradle_path = ensure_gradle(
-                lambda msg, pct: self.progress.emit(pct, msg) if isinstance(msg, str) else None
+                lambda msg, pct: (
+                    self.progress.emit(pct, msg) if isinstance(msg, str) else None,
+                    self.log_message(msg) if isinstance(msg, str) else None
+                )[1]
             )
             if not success:
                 self.finished.emit(False, gradle_path)
                 return
             
+            self.log_message(f"Gradle hazır: {gradle_path}")
             self.progress.emit(40, "APK derleniyor...")
-            self.log.emit("Build başlatılıyor...")
+            self.log_message("Build başlatılıyor...")
+            self.log_message("Gradle assembleDebug çalıştırılıyor...")
             
             # Build project
             success, result = build_android_project(
@@ -72,16 +86,19 @@ class BuildWorker(QThread):
                 output_dir=self.config['output_dir'],
                 app_name=self.config['sanitized_name'],
                 gradle_exe=gradle_path,
-                log_callback=lambda msg: self.log.emit(msg)
+                log_callback=lambda msg: self.log.emit(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
             )
             
             if success:
+                self.log_message(f"APK başarıyla oluşturuldu: {result}")
                 self.progress.emit(100, "Tamamlandı!")
                 self.finished.emit(True, result)
             else:
+                self.log_message(f"Build hatası: {result}")
                 self.finished.emit(False, result)
                 
         except Exception as e:
+            self.log_message(f"Beklenmeyen hata: {str(e)}")
             self.finished.emit(False, str(e))
     
     def create_android_project(self) -> tuple:
@@ -157,16 +174,18 @@ class BuildWorker(QThread):
                 f.write(COLORS_XML)
             
             # Process HTML files
-            self.log.emit("HTML dosyaları kopyalanıyor...")
+            self.log_message("HTML dosyaları kopyalanıyor...")
             if config['html_file']:
                 source_dir = os.path.dirname(config['html_file'])
                 assets_dir = os.path.join(project_dir, 'app', 'src', 'main', 'assets')
                 process_html(source_dir, assets_dir, config['html_file'])
+                self.log_message(f"HTML dosyaları assets klasörüne kopyalandı: {assets_dir}")
             
             # Generate icons
-            self.log.emit("İkonlar oluşturuluyor...")
+            self.log_message("İkonlar oluşturuluyor...")
             res_dir = os.path.join(project_dir, 'app', 'src', 'main', 'res')
             generate_launcher_icons(config['icon_path'], res_dir)
+            self.log_message("Launcher ikonları tüm yoğunluklar için oluşturuldu.")
             
             return True, "Proje oluşturuldu"
             
@@ -416,18 +435,14 @@ class WebToAndroidApp(QMainWindow):
             # URL mode: only HTML file is optional
             if not app_name:
                 return False, "Uygulama adı gereklidir."
-            if not icon_path:
-                return False, "PNG ikon gereklidir."
             if not output_dir:
                 return False, "Çıktı klasörü gereklidir."
         else:
-            # Local HTML mode: all fields required
+            # Local HTML mode: all fields required except icon
             if not html_file:
                 return False, "HTML dosyası gereklidir."
             if not app_name:
                 return False, "Uygulama adı gereklidir."
-            if not icon_path:
-                return False, "PNG ikon gereklidir."
             if not output_dir:
                 return False, "Çıktı klasörü gereklidir."
         
@@ -435,11 +450,11 @@ class WebToAndroidApp(QMainWindow):
         if html_file and not os.path.exists(html_file):
             return False, "HTML dosyası bulunamadı."
         
-        # Validate icon is PNG
+        # Validate icon is PNG (if provided)
         if icon_path and not icon_path.lower().endswith('.png'):
             return False, "İkon PNG formatında olmalıdır."
         
-        # Validate icon exists
+        # Validate icon exists (if provided)
         if icon_path and not os.path.exists(icon_path):
             return False, "İkon dosyası bulunamadı."
         
@@ -481,6 +496,34 @@ class WebToAndroidApp(QMainWindow):
         icon_path = self.icon_line.text().strip()
         output_dir = self.output_line.text().strip()
         
+        # Clear log and start logging
+        self.log_console.clear()
+        self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Build işlemi başlatıldı...")
+        self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Uygulama adı: {app_name}")
+        self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Versiyon: {version}")
+        if url:
+            self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] URL modu: {url}")
+        else:
+            self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Yerel HTML modu: {html_file}")
+        if icon_path:
+            self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] İkon: {icon_path}")
+        else:
+            self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] İkon: Varsayılan ikon kullanılacak")
+        self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Çıktı klasörü: {output_dir}")
+        self.log_console.append("-" * 50)
+        
+        # If no icon provided, create a default one
+        use_default_icon = False
+        temp_icon_dir = None
+        if not icon_path:
+            use_default_icon = True
+            # Create temporary default icon
+            temp_icon_dir = os.path.join(output_dir, '.temp_icon')
+            os.makedirs(temp_icon_dir, exist_ok=True)
+            icon_path = os.path.join(temp_icon_dir, 'default_icon.png')
+            create_default_icon(icon_path)
+            self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Varsayılan ikon oluşturuldu.")
+        
         # Determine start URL
         if url:
             start_url = url
@@ -514,13 +557,14 @@ class WebToAndroidApp(QMainWindow):
             'package_dir': package_dir,
             'orientation': orientation,
             'project_dir': project_dir,
+            'use_default_icon': use_default_icon,
+            'temp_icon_dir': temp_icon_dir,
         }
         
         # Disable UI during build
         self.start_button.setEnabled(False)
         self.open_folder_button.setEnabled(False)
         self.progress_bar.setValue(0)
-        self.log_console.clear()
         
         # Store output dir for later
         self.output_dir = output_dir
@@ -541,10 +585,23 @@ class WebToAndroidApp(QMainWindow):
     def on_log(self, message: str):
         """Handle log messages."""
         self.log_console.append(message)
+        # Auto-scroll to bottom
+        scrollbar = self.log_console.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
     
     def on_finished(self, success: bool, result: str):
         """Handle build completion."""
         self.start_button.setEnabled(True)
+        
+        # Clean up temporary icon directory if used
+        if self.build_worker and self.build_worker.config.get('use_default_icon'):
+            temp_dir = self.build_worker.config.get('temp_icon_dir')
+            if temp_dir and os.path.exists(temp_dir):
+                try:
+                    shutil.rmtree(temp_dir)
+                    self.log_console.append(f"[{datetime.now().strftime('%H:%M:%S')}] Geçici ikon klasörü temizlendi.")
+                except Exception as e:
+                    print(f"Temp cleanup error: {e}")
         
         if success:
             self.progress_bar.setValue(100)
