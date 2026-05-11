@@ -41,13 +41,29 @@ def detect_java_home():
     if java_home and os.path.exists(java_home):
         return True, java_home
     
+    # Try to find java using which command and readlink
+    try:
+        result = subprocess.run(
+            ['bash', '-c', 'readlink -f $(which java) 2>/dev/null | sed "s:/bin/java::"'],
+            capture_output=True,
+            text=True,
+            timeout=5
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            java_path = result.stdout.strip()
+            if os.path.exists(java_path):
+                return True, java_path
+    except Exception:
+        pass
+    
     # Fallback to common Linux paths
     common_paths = [
+        '/usr/lib/jvm/java-17-openjdk-amd64',
+        '/usr/lib/jvm/java-11-openjdk-amd64',
+        '/usr/lib/jvm/default-java',
         '/usr/local/android-studio/jbr',
         '/opt/android-studio/jbr',
         os.path.expanduser('~/Android/android-studio/jbr'),
-        '/usr/lib/jvm/java-17-openjdk-amd64',
-        '/usr/lib/jvm/java-11-openjdk-amd64',
     ]
     
     for path in common_paths:
